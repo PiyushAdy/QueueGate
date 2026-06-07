@@ -1,0 +1,72 @@
+server:
+  port: 8080
+  shutdown: graceful
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        name: QUEUEGATE_SESSION
+        http-only: true
+        secure: ${QUEUEGATE_SECURE_COOKIE:false}
+        same-site: lax
+spring:
+  autoconfigure:
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  application:
+    name: queuegate
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/queuegate}
+    username: ${DATABASE_USER:queuegate}
+    password: ${DATABASE_PASSWORD:}
+    hikari:
+      connection-timeout: 2000
+      maximum-pool-size: ${DATABASE_POOL_SIZE:12}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+      connect-timeout: 2s
+  jdbc:
+    template:
+      query-timeout: 5s
+  session:
+    jdbc:
+      initialize-schema: never
+  task:
+    scheduling:
+      pool:
+        size: 4
+  mvc:
+    problemdetails:
+      enabled: false
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+    tags:
+      application: ${spring.application.name}
+queuegate:
+  expiry:
+    enabled: true
+    delay-ms: 1000
+    batch-size: 50
+  organizer:
+    email: ${QUEUEGATE_ORGANIZER_EMAIL:}
+    password: ${QUEUEGATE_ORGANIZER_PASSWORD:}
+  seed-demo: ${QUEUEGATE_SEED_DEMO:false}
