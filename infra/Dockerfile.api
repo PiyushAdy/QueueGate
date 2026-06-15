@@ -1,0 +1,14 @@
+FROM maven:3.9.11-eclipse-temurin-25 AS build
+WORKDIR /src
+COPY backend/pom.xml .
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp dependency:go-offline
+COPY backend/src src
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -Dmaven.test.skip=true package
+
+FROM eclipse-temurin:25.0.3_9-jre-alpine
+RUN apk add --no-cache curl && addgroup -S queuegate && adduser -S -G queuegate queuegate
+WORKDIR /app
+COPY --from=build --chown=queuegate:queuegate /src/target/queuegate.jar queuegate.jar
+USER queuegate
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "/app/queuegate.jar"]

@@ -1,0 +1,5 @@
+FROM grafana/k6:1.5.0
+USER root
+RUN mkdir /results && chown k6:k6 /results
+COPY load-tests/queuegate.js /scripts/queuegate.js
+USER k6

@@ -1,0 +1,148 @@
+name: queuegate-java
+
+x-api: &api
+  image: ${QUEUEGATE_API_IMAGE:-queuegate-api:local}
+  build:
+    context: .
+    dockerfile: infra/Dockerfile.api
+  restart: unless-stopped
+  environment:
+    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/queuegate
+    SPRING_DATASOURCE_USERNAME: queuegate
+    SPRING_DATASOURCE_PASSWORD: ${QUEUEGATE_DB_PASSWORD:-queuegate-local}
+    SPRING_DATA_REDIS_HOST: redis
+    SPRING_DATA_REDIS_PORT: "6379"
+    SPRING_DATA_REDIS_PASSWORD: ${QUEUEGATE_REDIS_PASSWORD:-}
+    QUEUEGATE_SEED_DEMO: ${QUEUEGATE_SEED_DEMO:-true}
+    QUEUEGATE_ORGANIZER_EMAIL: ${QUEUEGATE_ORGANIZER_EMAIL:-organizer@queuegate.test}
+    QUEUEGATE_ORGANIZER_PASSWORD: ${QUEUEGATE_ORGANIZER_PASSWORD:-QueueGateDemo2026!}
+    SERVER_SERVLET_SESSION_COOKIE_SECURE: ${QUEUEGATE_SECURE_COOKIES:-false}
+    MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
+    LOGGING_STRUCTURED_FORMAT_CONSOLE: ${QUEUEGATE_LOG_FORMAT:-logstash}
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health/readiness"]
+    interval: 5s
+    timeout: 4s
+    retries: 20
+    start_period: 20s
+
+services:
+  postgres:
+    image: queuegate-postgres:local
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: queuegate
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${QUEUEGATE_DB_ADMIN_PASSWORD:-queuegate-admin-local}
+      QUEUEGATE_DB_PASSWORD: ${QUEUEGATE_DB_PASSWORD:-queuegate-local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U queuegate -d queuegate"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4.9-alpine
+    user: redis
+    restart: unless-stopped
+    environment:
+      QUEUEGATE_REDIS_PASSWORD: ${QUEUEGATE_REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -n "$$QUEUEGATE_REDIS_PASSWORD" ]; then
+          exec redis-server --appendonly yes --requirepass "$$QUEUEGATE_REDIS_PASSWORD"
+        fi
+        exec redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$QUEUEGATE_REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *api
+
+  api-2:
+    <<: *api
+
+  web:
+    image: ${QUEUEGATE_WEB_IMAGE:-queuegate-web:local}
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.web
+    restart: unless-stopped
+    ports:
+      - "${QUEUEGATE_BIND_ADDRESS:-127.0.0.1}:${QUEUEGATE_HTTP_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  prometheus:
+    image: queuegate-prometheus:local
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.prometheus
+    profiles: [monitoring]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "127.0.0.1:${QUEUEGATE_PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - prometheus-data:/prometheus
+
+  grafana:
+    image: queuegate-grafana:local
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.grafana
+    profiles: [monitoring]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${QUEUEGATE_GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${QUEUEGATE_GRAFANA_PASSWORD:-queuegate-local}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:${QUEUEGATE_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+  k6:
+    image: queuegate-k6:local
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.k6
+    profiles: [benchmark]
+    environment:
+      BASE_URL: http://web:8080
+      ORGANIZER_EMAIL: ${QUEUEGATE_ORGANIZER_EMAIL:-organizer@queuegate.test}
+      ORGANIZER_PASSWORD: ${QUEUEGATE_ORGANIZER_PASSWORD:-QueueGateDemo2026!}
+
+volumes:
+  postgres-data:
+  redis-data:
+  prometheus-data:
+  grafana-data:
