@@ -1,0 +1,199 @@
+{
+  "metrics": {
+    "workload_failures": {
+      "fails": 25,
+      "passes": 0,
+      "thresholds": {
+        "rate==0": false
+      },
+      "value": 0
+    },
+    "http_req_duration": {
+      "p(50)": 8.6789175,
+      "p(95)": 170.70132479999998,
+      "p(99)": 182.24962571999998,
+      "avg": 61.678476562499995,
+      "min": 3.10755,
+      "med": 8.6789175,
+      "max": 185.581605
+    },
+    "http_req_connecting": {
+      "p(99)": 1.187596719999999,
+      "avg": 0.18612246875000002,
+      "min": 0,
+      "med": 0,
+      "max": 1.433647,
+      "p(50)": 0,
+      "p(95)": 0.9324540499999993
+    },
+    "checks": {
+      "passes": 27,
+      "fails": 0,
+      "thresholds": {
+        "rate==1": false
+      },
+      "value": 1
+    },
+    "vus_max": {
+      "value": 25,
+      "min": 25,
+      "max": 25
+    },
+    "iterations": {
+      "count": 25,
+      "rate": 16.598266736486146
+    },
+    "http_req_tls_handshaking": {
+      "min": 0,
+      "med": 0,
+      "max": 0,
+      "p(50)": 0,
+      "p(95)": 0,
+      "p(99)": 0,
+      "avg": 0
+    },
+    "workload_requests": {
+      "count": 25,
+      "rate": 16.598266736486146
+    },
+    "workload_latency": {
+      "max": 185.581605,
+      "p(50)": 122.17833,
+      "p(95)": 179.16568059999997,
+      "p(99)": 184.31227955999998,
+      "avg": 115.84394744000001,
+      "min": 33.58821,
+      "med": 122.17833
+    },
+    "http_req_sending": {
+      "med": 0.0426035,
+      "max": 0.777342,
+      "p(50)": 0.0426035,
+      "p(95)": 0.23138685,
+      "p(99)": 0.5566794599999991,
+      "avg": 0.091857546875,
+      "min": 0.021023
+    },
+    "http_req_waiting": {
+      "min": 2.995245,
+      "med": 8.4444225,
+      "max": 185.407629,
+      "p(50)": 8.4444225,
+      "p(95)": 170.49080009999997,
+      "p(99)": 182.05954565999997,
+      "avg": 61.343352749999994
+    },
+    "data_received": {
+      "count": 39003,
+      "rate": 25895.287900926767
+    },
+    "http_reqs": {
+      "count": 64,
+      "rate": 42.49156284540454
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 64,
+      "value": 0
+    },
+    "admission_delay": {
+      "min": 24,
+      "med": 308,
+      "max": 310,
+      "p(50)": 308,
+      "p(95)": 310,
+      "p(99)": 310,
+      "avg": 195.4
+    },
+    "data_sent": {
+      "count": 18687,
+      "rate": 12406.872420188665
+    },
+    "http_req_receiving": {
+      "p(50)": 0.1267635,
+      "p(95)": 0.8007458999999998,
+      "p(99)": 0.88696375,
+      "avg": 0.24326626562499995,
+      "min": 0.071588,
+      "med": 0.1267635,
+      "max": 0.88846
+    },
+    "vus": {
+      "value": 0,
+      "min": 0,
+      "max": 0
+    },
+    "dropped_iterations": {
+      "count": 0,
+      "rate": 0,
+      "thresholds": {
+        "count==0": false
+      }
+    },
+    "iteration_duration": {
+      "avg": 118.11233768000002,
+      "min": 37.1556,
+      "med": 125.031306,
+      "max": 187.679031,
+      "p(50)": 125.031306,
+      "p(95)": 181.3777314,
+      "p(99)": 186.41272284
+    },
+    "http_req_duration{expected_response:true}": {
+      "p(95)": 170.70132479999998,
+      "p(99)": 182.24962571999998,
+      "avg": 61.678476562499995,
+      "min": 3.10755,
+      "med": 8.6789175,
+      "max": 185.581605,
+      "p(50)": 8.6789175
+    },
+    "http_req_blocked": {
+      "p(95)": 1.10797665,
+      "p(99)": 1.2957724099999988,
+      "avg": 0.2764597812499999,
+      "min": 0.008172,
+      "med": 0.013374500000000001,
+      "max": 1.576055,
+      "p(50)": 0.013374500000000001
+    }
+  },
+  "root_group": {
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {
+      "teardown": {
+        "path": "::teardown",
+        "id": "a8a9942382e8ffe2e56ef29e664b8229",
+        "groups": {},
+        "checks": {
+          "five participants have unique durable bookings": {
+            "name": "five participants have unique durable bookings",
+            "path": "::teardown::five participants have unique durable bookings",
+            "id": "0dad690fc8c0421fa271ad10a57c771f",
+            "passes": 1,
+            "fails": 0
+          },
+          "event capacity and counts remain consistent": {
+            "id": "963a04b45fb906b7299ea21c63a78dfd",
+            "passes": 1,
+            "fails": 0,
+            "name": "event capacity and counts remain consistent",
+            "path": "::teardown::event capacity and counts remain consistent"
+          }
+        },
+        "name": "teardown"
+      }
+    },
+    "checks": {
+      "confirm succeeds": {
+        "name": "confirm succeeds",
+        "path": "::confirm succeeds",
+        "id": "8d7ec662e0614faa58d8ab2a9ce033d6",
+        "passes": 25,
+        "fails": 0
+      }
+    }
+  }
+}

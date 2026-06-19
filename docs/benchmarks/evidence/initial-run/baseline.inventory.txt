@@ -1,0 +1,7 @@
+Pager usage is off.
+                  id                  |               name               | capacity | held_count | booked_count | active_hold_rows | booking_rows |      first_hold_offset_s      | last_hold_offset_s
+--------------------------------------+----------------------------------+----------+------------+--------------+------------------+--------------+-------------------------------+-------------------------------
+ afce11b3-3280-400b-b596-82e60cf9725d | Benchmark baseline               |       24 |          0 |            0 |                0 |            0 |                     39.876024 |                     43.105775
+(1 row)
+
+DO
