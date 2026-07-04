@@ -32,8 +32,10 @@ spring:
     template:
       query-timeout: 5s
   session:
-    jdbc:
-      initialize-schema: never
+    data:
+      redis:
+        namespace: queuegate:session
+        flush-mode: on-save
   task:
     scheduling:
       pool:

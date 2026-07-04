@@ -5,6 +5,7 @@ import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -46,14 +47,17 @@ public class SecurityConfiguration {
     @Bean
     SecurityFilterChain security(
         HttpSecurity http, HttpSessionSecurityContextRepository repository, CsrfTokenRepository csrf,
-        ApiErrors errors
+        ApiErrors errors, Environment environment
     ) {
         AccessDeniedHandler denied = (request, response, failure) -> errors.write(
             response, HttpStatus.FORBIDDEN, "FORBIDDEN", "The request was denied.");
         return http
             .authorizeHttpRequests(authorize -> authorize
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                .requestMatchers("/actuator/**").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                .requestMatchers(request -> request.getLocalPort() ==
+                        environment.getProperty("local.management.port", Integer.class, -1)
+                        && "/actuator/prometheus".equals(request.getServletPath())).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/{id}", "/api/auth/csrf",
                     "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()

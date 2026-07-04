@@ -22,6 +22,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -37,10 +38,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -61,15 +64,20 @@ class ReservationCoreTest {
 
     @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.14-alpine");
+    @Container
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4.9-alpine").withExposedPorts(6379);
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
         properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         properties.add("spring.datasource.username", POSTGRES::getUsername);
         properties.add("spring.datasource.password", POSTGRES::getPassword);
+        properties.add("spring.data.redis.host", REDIS::getHost);
+        properties.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
     }
 
     @Autowired JdbcClient jdbc;
+    @Autowired StringRedisTemplate redis;
     @Autowired ReservationService reservations;
     @Autowired EventService events;
     @Autowired TransactionTemplate transaction;
@@ -78,8 +86,8 @@ class ReservationCoreTest {
 
     @Test
     void participantSessionEnforcesCsrfAndServerSideRole() throws Exception {
-        try (var client = HttpClient.newBuilder()
-            .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
             String email = UUID.randomUUID() + "@example.test";
             String registration = json.writeValueAsString(java.util.Map.of(
                 "email", email, "password", "test-password", "role", "ORGANIZER"));
@@ -88,11 +96,19 @@ class ReservationCoreTest {
 
             var initial = call(client, request("/api/auth/csrf").GET());
             assertThat(initial.statusCode()).isEqualTo(200);
+            String anonymousSession = sessionKey(cookies);
+            assertThat(redis.hasKey(anonymousSession)).isTrue();
             var token = json.readTree(initial.body());
             var signedUp = call(client, request("/api/auth/register")
                 .header(token.get("headerName").asString(), token.get("token").asString())
                 .POST(HttpRequest.BodyPublishers.ofString(registration)));
             assertThat(signedUp.statusCode()).isEqualTo(200);
+            String authenticatedSession = sessionKey(cookies);
+            assertThat(authenticatedSession).isNotEqualTo(anonymousSession);
+            assertThat(redis.hasKey(anonymousSession)).isFalse();
+            assertThat(redis.getExpire(authenticatedSession, TimeUnit.SECONDS)).isBetween(28_790L, 28_800L);
+            assertThat(signedUp.headers().firstValue("Set-Cookie").orElseThrow())
+                .contains("QUEUEGATE_SESSION=", "HttpOnly", "SameSite=Lax");
             assertThat(json.readTree(signedUp.body()).get("role").asString()).isEqualTo("PARTICIPANT");
             assertThat(call(client, request("/api/auth/me").GET()).body()).isEqualTo(signedUp.body());
             assertThat(call(client, request("/api/organizer/events").GET()).statusCode()).isEqualTo(403);
@@ -102,8 +118,16 @@ class ReservationCoreTest {
                 .header(refreshed.get("headerName").asString(), refreshed.get("token").asString())
                 .POST(HttpRequest.BodyPublishers.noBody()));
             assertThat(logout.statusCode()).isEqualTo(204);
+            assertThat(redis.hasKey(authenticatedSession)).isFalse();
             assertThat(call(client, request("/api/auth/me").GET()).statusCode()).isEqualTo(401);
         }
+    }
+
+    private String sessionKey(CookieManager cookies) {
+        String value = cookies.getCookieStore().getCookies().stream()
+            .filter(cookie -> cookie.getName().equals("QUEUEGATE_SESSION")).findFirst().orElseThrow().getValue();
+        return "queuegate:session:sessions:" + new String(Base64.getDecoder().decode(value),
+            java.nio.charset.StandardCharsets.UTF_8);
     }
 
     @Test

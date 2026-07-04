@@ -68,7 +68,15 @@ services:
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$QUEUEGATE_REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      test:
+        - CMD-SHELL
+        - |
+          unset REDISCLI_AUTH
+          if [ -n "$$QUEUEGATE_REDIS_PASSWORD" ]; then
+            printf '%s' "$$QUEUEGATE_REDIS_PASSWORD" | redis-cli -e -x AUTH || exit $$?
+            export REDISCLI_AUTH="$$QUEUEGATE_REDIS_PASSWORD"
+          fi
+          exec redis-cli -e ping
       interval: 3s
       timeout: 3s
       retries: 20

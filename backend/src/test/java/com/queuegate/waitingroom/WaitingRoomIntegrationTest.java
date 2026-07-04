@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -51,7 +52,8 @@ import tools.jackson.databind.ObjectMapper;
 @Testcontainers
 class WaitingRoomIntegrationTest {
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.14-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.14-alpine")
+            .withCommand("postgres", "-c", "shared_preload_libraries=pg_stat_statements");
     @Container
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4.9-alpine").withExposedPorts(6379)
             .withCommand("sh", "-ec", "while true; do redis-server --save '' --appendonly no; sleep 1; done");
@@ -75,6 +77,7 @@ class WaitingRoomIntegrationTest {
     @Autowired OutboxPublisher publisher;
     @Autowired ObjectMapper json;
     @LocalServerPort int port;
+    @LocalManagementPort int managementPort;
 
     @Test
     void preservesOrderAndReclaimsAWorkerThatCommittedBeforeRedisAcknowledgement() {
@@ -221,6 +224,8 @@ class WaitingRoomIntegrationTest {
     @Test
     void sharedSessionSseAndConfirmationSurviveChangingApiReplica() throws Exception {
         UUID event = event(1);
+        jdbc.sql("CREATE EXTENSION IF NOT EXISTS pg_stat_statements").update();
+        long sessionQueries = jdbcSessionQueries();
         var properties = Map.<String, Object>ofEntries(
                 Map.entry("server.port", "0"), Map.entry("management.server.port", "0"),
                 Map.entry("spring.datasource.url", POSTGRES.getJdbcUrl()),
@@ -246,6 +251,13 @@ class WaitingRoomIntegrationTest {
             assertThat(registrationResponse.statusCode()).isEqualTo(200);
             UUID participant = UUID.fromString(getJson(client, secondPort, "/api/auth/me").get("id").asString());
             String statusPath = "/api/events/" + event + "/me";
+            assertThat(getJson(client, secondPort, statusPath).get("state").asString()).isEqualTo("NONE");
+            var crossReplicaCsrf = getJson(client, port, "/api/auth/csrf");
+            var joined = client.send(write(secondPort, "/api/events/" + event + "/queue", crossReplicaCsrf)
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(joined.statusCode()).isEqualTo(200);
+            assertThat(getJson(client, port, statusPath).get("state").asString()).isEqualTo("WAITING");
+            assertThat(jdbcSessionQueries() - sessionQueries).isZero();
             await().atMost(Duration.ofSeconds(5)).until(() -> REDIS.execInContainer(
                     "redis-cli", "--raw", "PUBSUB", "NUMSUB", "queuegate:status").getStdout().trim().endsWith("\n2"));
             var request = read(secondPort, statusPath + "/events").header("Accept", "text/event-stream").GET().build();
@@ -253,7 +265,8 @@ class WaitingRoomIntegrationTest {
             assertThat(sse.statusCode()).isEqualTo(200);
             try (var lines = new BufferedReader(new InputStreamReader(sse.body(), StandardCharsets.UTF_8))) {
                 assertThat(executor.submit(() -> nextStatus(lines)).get(3, TimeUnit.SECONDS)).isEqualTo("event:status");
-                assertThat(reservations.admit(event, participant, UUID.randomUUID())).isEqualTo(ADMITTED);
+                UUID entry = queue.status(event, participant).orElseThrow().id();
+                assertThat(reservations.admit(event, participant, entry)).isEqualTo(ADMITTED);
                 streams.invalidate(event, participant);
                 assertThat(executor.submit(() -> nextStatus(lines)).get(3, TimeUnit.SECONDS)).isEqualTo("event:status");
                 UUID hold = UUID.fromString(getJson(client, secondPort, statusPath).get("holdId").asString());
@@ -275,6 +288,26 @@ class WaitingRoomIntegrationTest {
                         .param("event", event).query(Long.class).single()).isEqualTo(1);
             }
         }
+    }
+
+    @Test
+    void prometheusIsScrapeableOnTheManagementPortOnly() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            assertThat(client.send(read(managementPort, "/actuator/health/readiness").GET().build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+            assertThat(client.send(read(managementPort, "/actuator/prometheus").GET().build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+            assertThat(client.send(read(port, "/actuator/prometheus").GET().build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode()).isIn(401, 403);
+        }
+    }
+
+    private long jdbcSessionQueries() {
+        return jdbc.sql("""
+                SELECT COALESCE(sum(calls), 0)::bigint FROM pg_stat_statements
+                WHERE query ~* '[([:space:]]spring_session(_attributes)?([)[:space:]]|$)'
+                  AND query ~* '^(select|insert|update|delete)'
+                """).query(Long.class).single();
     }
 
     private String nextStatus(BufferedReader lines) throws java.io.IOException {

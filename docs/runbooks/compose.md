@@ -9,7 +9,7 @@ curl -fsS http://127.0.0.1:8080/api/events
 docker compose ps
 ```
 
-The browser uses one origin on port 8080. nginx serves React and sends `/api/` to both API replicas, including unbuffered SSE. Sessions persist in PostgreSQL and can continue on either replica. The gateway starts after both APIs pass readiness. PostgreSQL, Redis and the API management interfaces use the Compose network. Container health and Prometheus use management port 8081.
+The browser uses one origin on port 8080. Nginx serves React and sends `/api/` to both API replicas, including unbuffered SSE. Both replicas share HTTP sessions in Redis. The gateway starts after both APIs pass readiness. PostgreSQL, Redis and the API management interfaces use the Compose network. Container health and Prometheus use management port 8081.
 
 For a local demo, Compose seeds test events and the organizer `organizer@queuegate.test` with password `QueueGateDemo2026!`. Sign up through the site for a participant account. Use the matching role account when verifying organizer and participant flows.
 
@@ -33,6 +33,8 @@ To verify session continuity during disposable testing, sign in as a participant
 3. Keep `QUEUEGATE_BIND_ADDRESS=127.0.0.1` and route HTTPS from your host TLS gateway to `127.0.0.1:8080`. Keep stream buffering disabled and choose a read timeout longer than the SSE heartbeat on the outer gateway. Prune public firewall access to the intended host ports. Use an HTTPS browser origin for secure session cookies.
 4. Take and verify a PostgreSQL backup before an upgrade. The new APIs apply Flyway migrations at startup with the database migration lock. Build from the release source with `docker compose --env-file host.env build`, or load all matching app and infrastructure images. Start with `docker compose --env-file host.env up --no-build --wait`. Add `--profile monitoring` to both commands when using Prometheus and Grafana. Check both readiness endpoints, Prometheus targets, and one real participant and organizer flow.
 5. To roll back a compatible release, restore both previous image tags and run `docker compose up --no-build --wait`. For a schema change incompatible with the prior API, stop gateway traffic and stop both APIs before restoring the matching backup to a fresh database. Confirm the permitted data-loss window before selecting that recovery path. Record whether any writes occurred since the backup.
+
+For the Redis-session cutover, stop the gateway and both JDBC-session API replicas before starting the V4 release. V4 drops both JDBC session tables, and participants and organizers sign in again after the upgrade.
 
 PostgreSQL uses a named volume. Both passwords are initialized when its volume is empty. The API uses a non-superuser account scoped to the application database, where it owns tables for Flyway migrations. The admin account is reserved for backups and role management. Rotate credentials in PostgreSQL before changing them on the replicas. Redis is configured with an append-only file on its own named volume. Account and booking recovery depends on restoring PostgreSQL. Queue indexes can be rebuilt from durable state where supported, and participants with missing waiting entries can rejoin.
 
@@ -77,7 +79,7 @@ Run `docker compose --env-file host.env -f compose.yaml -f restore.override.yaml
 | Symptom | Checks and recovery |
 | --- | --- |
 | Gateway returns 502 or 503 | Inspect `docker compose ps`, API readiness on 8081 and the logs from both replicas. Check Docker network resolution and PostgreSQL availability before restarting the gateway. |
-| Join reports temporary unavailability | Inspect Redis health and logs, then retry with the same account. Active holds and bookings can be recovered from SQL-backed status. Entries missing from Redis may require rejoining. |
+| Join or authenticated status reports temporary unavailability | Inspect Redis health and logs. After Redis recovers, use SQL-backed status to recover holds and bookings. Entries missing from Redis may require rejoining. |
 | Confirmation response is lost | Fetch the participant state and retry with the original idempotency key while in doubt. Inspect the existing receipt after a booking appears. |
 | Pending events or expiry lag climbs | Check worker logs, database pool waits and replica health. Use the dashboard to identify whether PostgreSQL or Redis is saturated. |
 | Inventory discrepancy alert | Preserve the database and logs, close admissions for the affected event and inspect durable active holds and bookings. Use an audited recovery change for any counter correction. |
