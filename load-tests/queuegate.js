@@ -5,54 +5,51 @@ import http from 'k6/http';
 
 const mode = __ENV.WORKLOAD || 'baseline';
 const base = (__ENV.BASE_URL || 'http://localhost:8080').replace(/\/$/, '');
-const participants = Number(__ENV.PARTICIPANTS || (mode === 'burst' ? 200 : mode === 'confirm' ? 5 : 24));
 const password = 'LocalBenchmark2026!';
-const percentiles = ['avg', 'min', 'med', 'max', 'p(50)', 'p(95)', 'p(99)'];
+const statusUsers = 96;
+const holdsToConfirm = 5;
+const chaosJoiners = 30;
+const burstUsers = { burst_200: 200, burst_1000: 1000 };
+const stepDuration = __ENV.STEP_DURATION || '2m';
+
 const workloadLatency = new Trend('workload_latency', true);
 const workloadRequests = new Counter('workload_requests');
 const workloadFailures = new Rate('workload_failures');
-const admissionDelay = new Trend('admission_delay', true);
+const failoverRetries = new Counter('failover_retries');
+
+function arrival(rate, duration, startTime = '0s', vus = 96) {
+  return {
+    executor: 'constant-arrival-rate', rate, timeUnit: '1s', duration, startTime,
+    preAllocatedVUs: vus, maxVUs: vus,
+  };
+}
+
+function concurrent(vus, startTime = '0s') {
+  return { executor: 'per-vu-iterations', vus, iterations: 1, maxDuration: '45s', startTime };
+}
 
 const workloads = {
-  baseline: {
-    executor: 'constant-arrival-rate',
-    rate: Number(__ENV.BASELINE_RPS || 5),
-    timeUnit: '1s',
-    duration: __ENV.BASELINE_DURATION || '30s',
-    preAllocatedVUs: participants,
-    maxVUs: participants,
-  },
-  burst: { executor: 'per-vu-iterations', vus: participants, iterations: 1, maxDuration: '30s' },
-  sustained: {
-    executor: 'ramping-arrival-rate',
-    startRate: 5,
-    timeUnit: '1s',
-    preAllocatedVUs: participants,
-    maxVUs: participants,
-    stages: [
-      { duration: __ENV.INCREASE_DURATION || '10s', target: 12 },
-      { duration: __ENV.STEP_DURATION || '2m', target: 12 },
-      { duration: __ENV.INCREASE_DURATION || '10s', target: 32 },
-      { duration: __ENV.STEP_DURATION || '2m', target: 32 },
-    ],
-  },
-  confirm: { executor: 'per-vu-iterations', vus: 25, iterations: 1, maxDuration: '30s' },
+  baseline: { baseline: arrival(Number(__ENV.BASELINE_RPS || 5), __ENV.BASELINE_DURATION || '30s', '0s', 12) },
+  burst: { burst_200: concurrent(burstUsers.burst_200), burst_1000: concurrent(burstUsers.burst_1000, '5s') },
+  sustained: { status_200: arrival(200, stepDuration), status_240: arrival(240, stepDuration, stepDuration) },
+  confirm: { confirm: concurrent(50) },
+  chaos: { chaos_join: concurrent(chaosJoiners), chaos_confirm: arrival(10, '45s', '0s', 12) },
 };
 
 export const options = {
-  setupTimeout: '5m',
-  teardownTimeout: '1m',
-  discardResponseBodies: false,
-  scenarios: { [mode]: workloads[mode] },
-  summaryTrendStats: percentiles,
+  setupTimeout: '10m',
+  teardownTimeout: '5m',
+  scenarios: workloads[mode],
+  summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(50)', 'p(95)', 'p(99)'],
   thresholds: { checks: ['rate==1'], workload_failures: ['rate==0'], dropped_iterations: ['count==0'] },
 };
 
 function request(method, path, payload, params = {}) {
   return http.request(method, base + path, payload === undefined ? null : JSON.stringify(payload), {
+    timeout: '10s',
     ...params,
     headers: { ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }), ...params.headers },
-    tags: { name: params.name || path, ...params.tags },
+    tags: { name: params.name || path },
   });
 }
 
@@ -71,36 +68,23 @@ function csrfHeaders(token) {
   return { [token.headerName]: token.token };
 }
 
-function captureSession(token) {
-  return { cookies: http.cookieJar().cookiesForURL(base + '/api/events'), token };
-}
-
-function authenticate(email, secret, register) {
-  http.cookieJar().clear(base);
-  const payload = { email, password: secret };
-  const path = register ? '/api/auth/register' : '/api/auth/login';
-  const result = expect(request('POST', path, payload, { headers: csrfHeaders(csrf()) }), [200, 201], path);
-  const authenticated = captureSession(csrf());
-  // A registration implementation may create the account without signing it in.
-  if (register && !Object.keys(authenticated.cookies).length) {
-    return authenticate(email, secret, false);
+function authenticate(email, secret, path, needsCsrf) {
+  const jar = http.cookieJar();
+  jar.clear(base);
+  const result = expect(request('POST', path, { email, password: secret },
+    { headers: csrfHeaders(csrf()) }), [200], path);
+  const id = result.json('id');
+  const cookie = jar.cookiesForURL(base + '/api/events').QUEUEGATE_SESSION?.[0];
+  if (!id || !cookie) {
+    throw new Error(`Authentication response for ${path} lacks an identity or session cookie`);
   }
-  if (!result.json('id')) {
-    throw new Error(`Authentication response for ${path} has no identity`);
-  }
-  return authenticated;
-}
-
-function cookies(session) {
-  return Object.fromEntries(Object.entries(session.cookies).map(([name, values]) => [name, values[0]]));
+  return { id, cookie, token: needsCsrf ? csrf() : null };
 }
 
 function restoreSession(session) {
   const jar = http.cookieJar();
   jar.clear(base);
-  for (const [name, value] of Object.entries(cookies(session))) {
-    jar.set(base, name, value, { path: '/' });
-  }
+  jar.set(base, 'QUEUEGATE_SESSION', session.cookie, { path: '/' });
 }
 
 function join(eventId, session) {
@@ -115,129 +99,169 @@ function status(eventId) {
   });
 }
 
-function observe(response, succeeded, operation) {
-  const tags = { operation };
-  workloadRequests.add(1, { ...tags, status: String(response.status) });
-  workloadLatency.add(response.timings.duration, tags);
-  workloadFailures.add(!succeeded, tags);
-  check(response, { [`${operation} succeeds`]: () => succeeded });
+function confirm(holdId, session, key = `k6-confirm-${holdId}`) {
+  return request('POST', `/api/holds/${holdId}/confirm`, undefined, {
+    name: 'POST /api/holds/:id/confirm',
+    headers: { ...csrfHeaders(session.token), 'Idempotency-Key': key },
+  });
 }
 
-function createEvent(marker) {
-  const organizer = authenticate(__ENV.ORGANIZER_EMAIL, __ENV.ORGANIZER_PASSWORD, false);
-  const opensAt = new Date(Date.now() - 1000).toISOString();
-  const futureOccurrence = new Date(Date.now() + 86400000).toISOString();
+function observe(started, response, succeeded, operation) {
+  const tags = { operation };
+  workloadRequests.add(1, { ...tags, status: String(response.status), success: String(succeeded) });
+  workloadLatency.add(mode === 'chaos' ? Date.now() - started : response.timings.duration, tags);
+  workloadFailures.add(!succeeded, tags);
+  check(response, { [`${operation} succeeds`]: () => succeeded });
+  if (!succeeded) {
+    console.error(`${operation} failed with HTTP ${response.status}: ${response.body}`);
+  }
+}
+
+function withFailoverRetry(operation) {
+  let response = operation();
+  for (let attempt = 0; attempt < 3 && [0, 502, 503, 504].includes(response.status); attempt++) {
+    failoverRetries.add(1);
+    sleep(0.2);
+    response = operation();
+  }
+  return response;
+}
+
+function createGroup(name, participants, needsCsrf = true) {
+  const organizer = authenticate(__ENV.ORGANIZER_EMAIL, __ENV.ORGANIZER_PASSWORD, '/api/auth/login', true);
+  const marker = `Benchmark ${name} ${Date.now()}`;
   const event = expect(request('POST', '/api/events', {
     name: marker,
-    capacity: mode === 'confirm' ? 5 : participants,
-    opensAt,
-    eventAt: futureOccurrence,
-    holdDurationSeconds: mode === 'baseline' || mode === 'sustained' ? 30 : 180,
+    capacity: participants,
+    opensAt: new Date(Date.now() - 1000).toISOString(),
+    eventAt: new Date(Date.now() + 86400000).toISOString(),
+    holdDurationSeconds: 900,
   }, { headers: csrfHeaders(organizer.token) }), [200, 201], 'Create benchmark event').json();
 
   expect(request('POST', `/api/events/${event.id}/publish`, undefined, {
     name: 'POST /api/events/:id/publish', headers: csrfHeaders(organizer.token),
   }), [200, 201, 204], 'Publish benchmark event');
-  return event;
+
+  const sessions = Array.from({ length: participants }, (_, index) => authenticate(
+    `k6.${name}.${event.id}.${index}@queuegate.test`, password, '/api/auth/register', true,
+  ));
+  const group = { eventId: event.id, sessions };
+  console.log(JSON.stringify({ type: 'benchmark-event', name, eventId: event.id, participants }));
+  if (!needsCsrf) {
+    seedHolds(group);
+    for (const session of sessions) {
+      session.token = null;
+    }
+  }
+  return group;
+}
+
+function snapshots(group) {
+  return group.sessions.map((session) => {
+    restoreSession(session);
+    return expect(status(group.eventId), [200], 'Read participant status').json();
+  });
+}
+
+function waitForHolds(group, seconds) {
+  const results = new Array(group.sessions.length);
+  const deadline = Date.now() + seconds * 1000;
+  let pending = group.sessions.map((_, index) => index);
+  while (pending.length && Date.now() < deadline) {
+    pending = pending.filter((index) => {
+      restoreSession(group.sessions[index]);
+      const state = expect(status(group.eventId), [200], 'Wait for admission').json();
+      if (state.state !== 'ADMITTED' || !state.holdId) return true;
+      results[index] = state.holdId;
+      return false;
+    });
+    if (pending.length) sleep(1);
+  }
+  if (pending.length) throw new Error(`${pending.length} participants were not admitted to ${group.eventId}`);
+  return results;
+}
+
+function seedHolds(group) {
+  for (const session of group.sessions) {
+    restoreSession(session);
+    expect(join(group.eventId, session), [200], 'Seed waiting room');
+  }
+  group.holds = waitForHolds(group, 45);
 }
 
 export function setup() {
-  const marker = `Benchmark ${mode} ${Date.now()}`;
-  const event = createEvent(marker);
-  const sessions = Array.from({ length: participants }, (_, index) => {
-    const email = `k6.${mode}.${Date.now()}.${index}@queuegate.test`;
-    return authenticate(email, password, true);
-  });
-  const holds = [];
-  if (mode === 'confirm' || mode === 'baseline' || mode === 'sustained') {
-    const joins = sessions.map((session) => {
-      restoreSession(session);
-      expect(join(event.id, session), [200, 201, 202, 204], 'Seed waiting room');
-      return Date.now();
-    });
-    const deadline = Date.now() + 30000;
-    let outstanding = sessions.map((_, index) => index);
-    while (outstanding.length && Date.now() < deadline) {
-      outstanding = outstanding.filter((index) => {
-        restoreSession(sessions[index]);
-        const snapshot = expect(status(event.id), [200], 'Wait for admission').json();
-        if (snapshot.state !== 'ADMITTED' || !snapshot.holdId) {
-          return true;
-        }
-        holds[index] = snapshot.holdId;
-        admissionDelay.add(Date.now() - joins[index]);
-        return false;
-      });
-      if (outstanding.length) {
-        sleep(0.25);
-      }
-    }
-    if (outstanding.length) {
-      throw new Error(`${outstanding.length} participants were not admitted during setup`);
-    }
+  if (mode === 'burst') {
+    return { groups: Object.fromEntries(Object.entries(burstUsers).map(([name, count]) =>
+      [name, createGroup(name, count)])) };
   }
-  console.log(JSON.stringify({ type: 'benchmark-event', mode, eventId: event.id, eventName: event.name, participants }));
-  return { eventId: event.id, sessions, holds };
+  if (mode === 'confirm' || mode === 'chaos') {
+    const group = createGroup(mode, holdsToConfirm);
+    seedHolds(group);
+    const queue = mode === 'chaos' ? createGroup('chaos-joins', chaosJoiners) : null;
+    return { group, queue };
+  }
+  return { group: createGroup(mode, mode === 'baseline' ? 24 : statusUsers, false) };
 }
 
 export default function (data) {
-  const index = mode === 'baseline' || mode === 'sustained'
-    ? exec.scenario.iterationInTest % participants
-    : (exec.vu.idInTest - 1) % participants;
-  const session = data.sessions[index];
+  const scenario = exec.scenario.name;
+  const iteration = exec.scenario.iterationInTest;
+  const group = mode === 'burst' ? data.groups[scenario] : scenario === 'chaos_join' ? data.queue : data.group;
+  const index = iteration % group.sessions.length;
+  const session = group.sessions[index];
   restoreSession(session);
-  if (mode === 'burst') {
-    const response = join(data.eventId, session);
-    observe(response, [200, 201, 202, 204].includes(response.status), 'join');
-  } else if (mode === 'confirm') {
-    const holdId = data.holds[index];
-    const response = request('POST', `/api/holds/${holdId}/confirm`, undefined, {
-      name: 'POST /api/holds/:id/confirm',
-      headers: { ...csrfHeaders(session.token), 'Idempotency-Key': `k6-confirm-${holdId}` },
-    });
-    const succeeded = [200, 201].includes(response.status) && Boolean(response.json('id'));
-    observe(response, succeeded, 'confirm');
+
+  if (mode === 'burst' || scenario === 'chaos_join') {
+    if (scenario === 'chaos_join') {
+      const scheduled = exec.scenario.startTime + index * 500;
+      sleep(Math.max(0, (scheduled - Date.now()) / 1000));
+    }
+    const started = Date.now();
+    const response = mode === 'chaos' ? withFailoverRetry(() => join(group.eventId, session))
+      : join(group.eventId, session);
+    observe(started, response, response.status === 200, 'join');
+  } else if (mode === 'confirm' || scenario === 'chaos_confirm') {
+    const holdId = group.holds[index];
+    const started = Date.now();
+    const response = mode === 'chaos' ? withFailoverRetry(() => confirm(holdId, session))
+      : confirm(holdId, session);
+    const receipt = response.status === 200 && response.json('id');
+    observe(started, response, Boolean(receipt), 'confirm');
+    if (receipt) {
+      console.log(JSON.stringify({ type: 'benchmark-receipt', at: Date.now(), holdId, receipt }));
+    }
   } else {
-    const response = status(data.eventId);
-    observe(response, response.status === 200 && Boolean(response.json('state')), 'status');
+    const started = Date.now();
+    const response = status(group.eventId);
+    observe(started, response, response.status === 200 && response.json('state') === 'ADMITTED', 'status');
+  }
+}
+
+function verifyBookings(group) {
+  const states = snapshots(group);
+  const bookingIds = states.map(({ bookingId }) => bookingId);
+  check(bookingIds, {
+    'five participants have unique durable bookings': (ids) => ids.every(Boolean) && new Set(ids).size === 5,
+  });
+  for (const [index, session] of group.sessions.entries()) {
+    restoreSession(session);
+    const holdId = group.holds[index];
+    const bookingId = bookingIds[index];
+    const sameKey = expect(confirm(holdId, session), [200], 'Retry confirmation').json('id');
+    const newKey = expect(confirm(holdId, session, `k6-recovery-${holdId}`), [200], 'Recover with new key').json('id');
+    const receipt = expect(request('GET', `/api/bookings/${bookingId}`), [200], 'Read receipt').json('id');
+    check(bookingId, { 'same-key retry, new-key retry and receipt agree': (id) =>
+      id === sameKey && id === newKey && id === receipt });
   }
 }
 
 export function teardown(data) {
-  const deadline = Date.now() + 45000;
-  let snapshots;
-  do {
-    snapshots = data.sessions.map((session) => {
-      restoreSession(session);
-      return expect(status(data.eventId), [200], 'Read final participant state').json();
-    });
-    if (mode === 'burst' && snapshots.some(({ state }) => state === 'WAITING')) {
-      sleep(0.5);
-    } else {
-      break;
+  if (mode === 'burst') {
+    for (const group of Object.values(data.groups)) {
+      waitForHolds(group, 170);
     }
-  } while (Date.now() < deadline);
-  const stateCounts = snapshots.reduce((counts, { state }) => ({
-    ...counts, [state]: (counts[state] || 0) + 1,
-  }), {});
-  const bookingIds = snapshots.map(({ bookingId }) => bookingId).filter(Boolean);
-  if (mode === 'confirm') {
-    check(bookingIds, {
-      'five participants have unique durable bookings': (ids) => ids.length === 5 && new Set(ids).size === 5,
-    });
-  } else if (mode === 'burst') {
-    check(stateCounts, {
-      'every participant has a durable hold after the burst': (counts) => counts.ADMITTED === participants,
-    });
+  } else if (mode === 'confirm' || mode === 'chaos') {
+    verifyBookings(data.group);
+    if (data.queue) waitForHolds(data.queue, 35);
   }
-  const event = expect(request('GET', `/api/events/${data.eventId}`), [200], 'Read final event').json();
-  check(event, {
-    'event capacity and counts remain consistent': (row) => row.heldCount >= 0 &&
-      row.bookedCount >= 0 &&
-      row.heldCount + row.bookedCount <= row.capacity &&
-      row.available === row.capacity - row.heldCount - row.bookedCount,
-  });
-  console.log(JSON.stringify({ type: 'benchmark-invariants', mode, eventId: data.eventId, stateCounts,
-    capacity: event.capacity, held: event.heldCount, booked: event.bookedCount, available: event.available,
-    observedAt: new Date().toISOString() }));
 }

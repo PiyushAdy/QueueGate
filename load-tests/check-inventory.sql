@@ -24,9 +24,17 @@ BEGIN
     END IF;
     IF EXISTS (
         SELECT 1 FROM events
-        WHERE name LIKE 'Benchmark confirm %' AND (booked_count <> 5 OR held_count <> 0)
+        WHERE (name LIKE 'Benchmark confirm %' OR name LIKE 'Benchmark chaos %')
+          AND (booked_count <> 5 OR held_count <> 0)
     ) THEN
         RAISE EXCEPTION 'Confirmation workload did not finish with five bookings and zero active holds';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM events
+        WHERE (name LIKE 'Benchmark burst_%' OR name LIKE 'Benchmark chaos-joins %')
+          AND (held_count <> capacity OR booked_count <> 0)
+    ) THEN
+        RAISE EXCEPTION 'Queue workload did not finish with one active hold per participant';
     END IF;
 END;
 $check$;

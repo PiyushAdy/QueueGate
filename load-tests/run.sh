@@ -14,12 +14,15 @@ export QUEUEGATE_BIND_ADDRESS=127.0.0.1
 export QUEUEGATE_SEED_DEMO=true
 export QUEUEGATE_SECURE_COOKIES=false
 export QUEUEGATE_API_IMAGE="${QUEUEGATE_BENCH_API_IMAGE:-queuegate-api:benchmark}"
-export QUEUEGATE_WEB_IMAGE="${QUEUEGATE_BENCH_PREBUILT_WEB_IMAGE:-queuegate-web:benchmark}"
+export QUEUEGATE_WEB_IMAGE="queuegate-web:benchmark"
 
 compose=(docker compose --project-name "queuegate-bench-$run_id" --profile monitoring --profile benchmark)
 results="$QUEUEGATE_BENCH_RESULTS"
 stats_pid=''
+chaos_pid=''
+gate_pid=''
 container=''
+source load-tests/chaos.sh
 buildx_dir=''
 if [[ -z "${BUILDX_CONFIG:-}" ]]; then
   buildx_dir="$(mktemp -d)"
@@ -31,6 +34,12 @@ cleanup() {
     kill "$stats_pid" 2>/dev/null || true
     wait "$stats_pid" 2>/dev/null || true
   fi
+  for pid in "$chaos_pid" "$gate_pid"; do
+    if [[ -n "$pid" ]]; then
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    fi
+  done
   if [[ -n "$container" ]]; then
     docker rm -f "$container" >/dev/null 2>&1 || true
   fi
@@ -58,17 +67,30 @@ trap 'exit 143' TERM
   free -h
   docker version --format 'Docker server {{.Server.Version}}'
   docker compose version
-  printf 'Prebuilt gateway image: %s\n' "${QUEUEGATE_BENCH_PREBUILT_WEB_IMAGE:-none}"
   printf 'Baseline duration: %s\n' "${BASELINE_DURATION:-30s}"
   printf 'Sustained step duration: %s\n' "${STEP_DURATION:-2m}"
 } > "$results/environment.txt"
 
-"${compose[@]}" build k6
-if [[ -n "${QUEUEGATE_BENCH_PREBUILT_WEB_IMAGE:-}" ]]; then
-  "${compose[@]}" build api postgres prometheus grafana
-  "${compose[@]}" up --no-build --wait --wait-timeout 240 web prometheus grafana
-else
-  "${compose[@]}" up --build --wait --wait-timeout 240 web prometheus grafana
+"${compose[@]}" build k6 api web postgres prometheus grafana
+"${compose[@]}" up --no-build --wait --wait-timeout 240 web prometheus grafana
+gateway="http://127.0.0.1:$QUEUEGATE_HTTP_PORT"
+curl -fsS "$gateway/" > "$results/gateway.html"
+asset="$(sed -nE 's/.*<script[^>]+src="(\/assets\/[^"]+\.js)".*/\1/p' "$results/gateway.html")"
+[[ -n "$asset" ]]
+curl -fsS -o /dev/null "$gateway$asset"
+printf '%s\n' "$asset" > "$results/gateway-asset.txt"
+for ((attempt = 0; attempt < 30; attempt++)); do
+  curl -fsS "http://127.0.0.1:$QUEUEGATE_PROMETHEUS_PORT/api/v1/targets" > "$results/prometheus-targets.json"
+  if python3 -c 'import json, sys; targets = json.load(sys.stdin)["data"]["activeTargets"]
+assert {t["labels"]["instance"] for t in targets if t["health"] == "up"} == {"api:8081", "api-2:8081"}' \
+    < "$results/prometheus-targets.json" 2>/dev/null; then
+    break
+  fi
+  sleep 1
+done
+if (( attempt == 30 )); then
+  echo 'Prometheus could not scrape both API replicas on port 8081' >&2
+  exit 1
 fi
 "${compose[@]}" images --format json > "$results/images.json"
 
@@ -84,25 +106,35 @@ stats_pid=$!
 
 workloads=("$@")
 if (( ${#workloads[@]} == 0 )); then
-  workloads=(baseline burst sustained confirm)
+  workloads=(baseline burst sustained confirm chaos)
 fi
 
 failed=0
 for workload in "${workloads[@]}"; do
-  case "$workload" in baseline|burst|sustained|confirm) ;; *) echo "Unknown workload $workload" >&2; exit 2 ;; esac
+  case "$workload" in baseline|burst|sustained|confirm|chaos) ;; *) echo "Unknown workload $workload" >&2; exit 2 ;; esac
   printf 'Running %s benchmark\n' "$workload"
   started="$(date +%s)"
   container="queuegate-k6-$run_id-$workload"
+  if [[ "$workload" == chaos ]]; then
+    arm_chaos
+    kill_replica_under_load &
+    chaos_pid=$!
+  fi
   if ! "${compose[@]}" run --no-deps --name "$container" \
     -e "WORKLOAD=$workload" \
     -e "BASELINE_DURATION=${BASELINE_DURATION:-30s}" \
     -e "STEP_DURATION=${STEP_DURATION:-2m}" \
-    -e "INCREASE_DURATION=${INCREASE_DURATION:-10s}" \
     -e "BASELINE_RPS=${BASELINE_RPS:-5}" \
-    -e "PARTICIPANTS=${PARTICIPANTS:-}" \
     k6 run --log-format raw --out "json=/results/$workload.samples.json.gz" --summary-export "/results/$workload.summary.json" \
       /scripts/queuegate.js 2>&1 | tee "$results/$workload.log"; then
     failed=1
+  fi
+  if [[ -n "$chaos_pid" ]]; then
+    wait "$chaos_pid" || failed=1
+    chaos_pid=""
+    wait "$gate_pid" 2>/dev/null || true
+    gate_pid=""
+    "${compose[@]}" logs --no-color --no-log-prefix web > "$results/chaos.gateway.log"
   fi
   finished="$(date +%s)"
   docker cp "$container:/results/." "$results" || failed=1
@@ -110,6 +142,11 @@ for workload in "${workloads[@]}"; do
   container=""
   "${compose[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U queuegate -d queuegate \
     < load-tests/check-inventory.sql > "$results/$workload.inventory.txt" || failed=1
+  if [[ "$workload" == confirm || "$workload" == chaos ]]; then
+    bench_sql -c "SELECT b.hold_id, b.id FROM bookings b JOIN events e ON e.id = b.event_id
+      WHERE e.name LIKE 'Benchmark $workload %' ORDER BY b.hold_id" > "$results/$workload.bookings.txt"
+  fi
+  python3 load-tests/summarize.py "$results" "$workload" || failed=1
   sleep 6
   python3 load-tests/capture-metrics.py "$started" "$((finished + 5))" > "$results/$workload.prometheus.json" || failed=1
 done
