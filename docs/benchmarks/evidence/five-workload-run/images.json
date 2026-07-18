@@ -1,0 +1,58 @@
+[
+  {
+    "ID": "sha256:e94213f1fc30a30fa67ec27224bbad2bbb0bd7c99badfd9040a704c3b88084bf",
+    "ContainerName": "queuegate-bench-five-workload-run-api-2-1",
+    "Repository": "queuegate-api",
+    "Tag": "benchmark",
+    "Platform": "linux/amd64",
+    "Size": 408536006
+  },
+  {
+    "ID": "sha256:e94213f1fc30a30fa67ec27224bbad2bbb0bd7c99badfd9040a704c3b88084bf",
+    "ContainerName": "queuegate-bench-five-workload-run-api-1",
+    "Repository": "queuegate-api",
+    "Tag": "benchmark",
+    "Platform": "linux/amd64",
+    "Size": 408536006
+  },
+  {
+    "ID": "sha256:9922ecdd4f89f077fc99c5f872ff975cee8c3615181ba8706c17c43c211c8798",
+    "ContainerName": "queuegate-bench-five-workload-run-web-1",
+    "Repository": "queuegate-web",
+    "Tag": "benchmark",
+    "Platform": "linux/amd64",
+    "Size": 76818138
+  },
+  {
+    "ID": "sha256:6d668a776eb43cd3c893e1fa959b709063ea4b207e1c0f43c840cc077ee1b47e",
+    "ContainerName": "queuegate-bench-five-workload-run-prometheus-1",
+    "Repository": "queuegate-prometheus",
+    "Tag": "local",
+    "Platform": "linux/amd64",
+    "Size": 437545771
+  },
+  {
+    "ID": "sha256:dbc6aff1a8d97d4efa04e1a79a60c19037cc8be09ba7ec8933d5f788bbda62bb",
+    "ContainerName": "queuegate-bench-five-workload-run-postgres-1",
+    "Repository": "queuegate-postgres",
+    "Tag": "local",
+    "Platform": "linux/amd64",
+    "Size": 418949052
+  },
+  {
+    "ID": "sha256:9728d4037a4e0d7d4a87f24b8d7ef98ff83b622dad1190f8182f1e61014a6a57",
+    "ContainerName": "queuegate-bench-five-workload-run-grafana-1",
+    "Repository": "queuegate-grafana",
+    "Tag": "local",
+    "Platform": "linux/amd64",
+    "Size": 958387670
+  },
+  {
+    "ID": "sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99",
+    "ContainerName": "queuegate-bench-five-workload-run-redis-1",
+    "Repository": "redis",
+    "Tag": "7.4.9-alpine",
+    "Platform": "linux/amd64",
+    "Size": 57327934
+  }
+]

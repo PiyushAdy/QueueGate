@@ -1,0 +1,17 @@
+Evidence timing is relative to benchmark runner start.
+8befe29d4c8c1d8a6070999d137ee75cd6595d0b
+Source digest: 4dda517bf3ffab93d27522a84112e2ed4294ab5e6f664220d723609ecc23886b  -
+37c07b5de363ef9c6d3a8b840d2b1ac7167472db09f396efd9d6df063b449419  compose.yaml
+060d367d7b7c045c91fc2e23e1d246afab1c25ba2470af95ef719b5afd252e6a  .dockerignore
+Linux 7.3.3-200.fc44.x86_64 x86_64
+Architecture:                            x86_64
+CPU(s):                                  16
+Model name:                              AMD Ryzen 7 7735HS with Radeon Graphics
+NUMA node0 CPU(s):                       0-15
+               total        used        free      shared  buff/cache   available
+Mem:            12Gi       7.0Gi       3.2Gi       191Mi       3.0Gi       5.7Gi
+Swap:          9.6Gi       774Mi       8.8Gi
+Docker server 29.9.3
+Docker Compose version 5.7.1
+Baseline duration: 30s
+Sustained step duration: 2m

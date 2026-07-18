@@ -1,0 +1,13 @@
+{
+  "timed_operations": {
+    "baseline": {
+      "successful": 151,
+      "attempted": 151,
+      "active_seconds": 30.008331,
+      "requests_per_second": 5.03,
+      "p50_ms": 6.9,
+      "p95_ms": 9.7,
+      "p99_ms": 11.85
+    }
+  }
+}

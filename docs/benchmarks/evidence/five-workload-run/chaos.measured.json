@@ -1,0 +1,43 @@
+{
+  "timed_operations": {
+    "chaos_join": {
+      "successful": 30,
+      "attempted": 30,
+      "active_seconds": 14.503212,
+      "requests_per_second": 2.07,
+      "p50_ms": 4.0,
+      "p95_ms": 6.1,
+      "p99_ms": 715.58
+    },
+    "chaos_confirm": {
+      "successful": 451,
+      "attempted": 451,
+      "active_seconds": 45.003778,
+      "requests_per_second": 10.02,
+      "p50_ms": 6.0,
+      "p95_ms": 9.0,
+      "p99_ms": 1006.5
+    }
+  },
+  "receipt_reconciliation": {
+    "durable_bookings": 5,
+    "lost_confirmed_bookings": 0
+  },
+  "replica_kill": {
+    "victim_ip": "172.26.0.6",
+    "survivor_ip": "172.26.0.7",
+    "victim_exit_code": 137,
+    "successful_joins_on_survivor_after_kill": 28,
+    "successful_confirmation_requests_on_survivor_after_kill": 450,
+    "timed_confirmations_before_kill": 7,
+    "timed_confirmations_after_kill": 444,
+    "http_failover_retries": 0,
+    "reclaimed_admission_leases": 1,
+    "reclaimed_hold_id": "dc8bb352-fbd1-4bd3-b425-49f2ed8c842f",
+    "outbox_leases_reclaimed_and_published": 4,
+    "durable_bookings": 5,
+    "oversell": 0,
+    "lost_confirmed_bookings": 0,
+    "killed_at_offset_ms": 547381
+  }
+}

@@ -1,0 +1,10 @@
+Pager usage is off.
+                  id                  |                name                | capacity | held_count | booked_count | active_hold_rows | booking_rows |      first_hold_offset_s      |       last_hold_offset_s
+--------------------------------------+------------------------------------+----------+------------+--------------+------------------+--------------+-------------------------------+-------------------------------
+ 71975402-b869-40a0-b1c5-5438a328948d | Benchmark baseline                 |       24 |         24 |            0 |               24 |            0 |                     31.909719 |                     34.054482
+ 2f24cf62-006c-499f-a6e6-3d9dfaede334 | Benchmark burst_1000               |     1000 |       1000 |            0 |             1000 |            0 |                    155.916937 |                    257.546343
+ 60e6ae69-c52b-47ba-abab-0bd718bb9446 | Benchmark burst_200                |      200 |        200 |            0 |              200 |            0 |                    150.669888 |                    170.86331
+ fe4306b5-5a9c-453f-8b29-4a48d1b8bb6e | Benchmark sustained                |       96 |         96 |            0 |               96 |            0 |                    273.120225 |                    282.297564
+(4 rows)
+
+DO

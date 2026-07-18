@@ -1,0 +1,22 @@
+{
+  "timed_operations": {
+    "burst_200": {
+      "successful": 200,
+      "attempted": 200,
+      "active_seconds": 0.333244,
+      "requests_per_second": 600.16,
+      "p50_ms": 109.73,
+      "p95_ms": 220.7,
+      "p99_ms": 233.64
+    },
+    "burst_1000": {
+      "successful": 1000,
+      "attempted": 1000,
+      "active_seconds": 1.552083,
+      "requests_per_second": 644.3,
+      "p50_ms": 203.17,
+      "p95_ms": 524.63,
+      "p99_ms": 593.02
+    }
+  }
+}

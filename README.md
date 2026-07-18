@@ -44,13 +44,9 @@ The system separates fast, Redis-backed admission control from durable PostgreSQ
 
 ## Engineering highlights
 
-- **Concurrency-safe inventory:** PostgreSQL transactions, consistent row-lock ordering and database constraints protect capacity and enforce one booking per participant per event.
-- **Distributed admission control:** Redis Lua scripts provide atomic queue operations, best-effort FIFO ordering, claim leases and request rate limiting.
-- **Idempotent confirmation:** Repeated confirmation requests recover the same durable booking receipt, even after an uncertain response.
-- **Time-limited reservations:** Expiry workers reclaim unused holds. Confirmation checks the database clock after acquiring locks to reject overdue holds.
-- **Recoverable event delivery:** A transactional outbox, leased publishing and reconciliation handle interrupted work; delivery may repeat, so consumers refresh authoritative state.
-- **Real-time updates:** Server-Sent Events (SSE) with snapshot refresh and polling support recovery after disconnected streams or missed notifications.
-- **Operational visibility:** Prometheus metrics, Grafana dashboards, structured logs and request IDs expose system behavior across replicas.
+- Reservation writes lock the event before the hold and check expiry against the PostgreSQL clock after taking the locks. Database constraints enforce one booking per participant per event.
+- Redis Lua scripts make queue operations atomic. Admission leases let another replica pick up a claim when a worker stops.
+- Confirmation retries recover the same booking receipt. A transactional outbox lets a surviving replica resume delivery, and clients fetch a fresh snapshot after an SSE reconnect.
 
 ## Architecture
 
@@ -72,11 +68,11 @@ Both API replicas can serve HTTP requests and execute admission, expiry, reconci
 
 | Component | Responsibility |
 | --- | --- |
-| PostgreSQL | Authoritative event inventory, holds, bookings, accounts, shared sessions, idempotency and outbox |
-| Redis | Waiting-room ordering, atomic queue operations, claim leases, rate limits and status hints |
+| PostgreSQL | Event inventory, holds, bookings, accounts, idempotency and outbox |
+| Redis | Shared sessions and CSRF state, waiting-room order, admission claims and rate limits |
 | Spring Boot workers | Bounded admission, expiry, outbox delivery and reconciliation |
-| Nginx + React | Same-origin application, load balancing and participant/organizer experience |
-| Prometheus + Grafana | Request latency, throughput, dependency health, queue depth, expiry lag and outbox backlog |
+| Nginx + React | Same-origin application, load balancing and participant and organizer interfaces |
+| Prometheus + Grafana | Internal metrics on port 8081 and dashboards for traffic, queue depth, expiry lag and outbox backlog |
 
 ### Reservation lifecycle
 
@@ -100,23 +96,36 @@ Read the [architecture decision record](docs/adr/001-reservation-authority.md) f
 
 ## Performance
 
-Measured locally using k6 through the Nginx gateway, two API replicas, PostgreSQL and Redis. These are operation-specific results from one local trial, not a production capacity guarantee.
+k6 ran against Nginx serving the production React build. The load generator and stack shared a Linux workstation with a 16-thread Ryzen 7 7735HS and 12 GiB of RAM. The stack ran two API replicas, PostgreSQL 16.14 and Redis 7.4.9. [Run environment](docs/benchmarks/evidence/five-workload-run/environment.txt)
 
-| Workload | Successful requests | Throughput | p95 latency |
-| --- | ---: | ---: | ---: |
-| Authenticated status baseline | 151 / 151 | 5.03 req/s | 16.85 ms |
-| 200-client queue join burst | 200 / 200 | 641 req/s | 236.19 ms |
-| Sustained authenticated status | 5,584 / 5,584 | 21.50 req/s overall | 10.83 ms |
-| Concurrent confirmation retries | 25 / 25 | 134 req/s | 179.17 ms |
+| Workload | Successful / attempted | Throughput (req/s) | p50 (ms) | p95 (ms) | p99 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Authenticated status baseline | 151 / 151 | 5.03 | 6.90 | 9.70 | 11.85 |
+| Queue join burst, 200 VUs | 200 / 200 | 600.16 | 109.73 | 220.70 | 233.64 |
+| Queue join burst, 1,000 VUs | 1,000 / 1,000 | 644.30 | 203.17 | 524.63 | 593.02 |
+| Sustained status, 200 req/s target | 24,001 / 24,001 | 200.01 | 2.48 | 3.81 | 4.60 |
+| Sustained status, 240 req/s target | 28,801 / 28,801 | 240.01 | 2.39 | 3.69 | 4.42 |
+| Confirmation race, 50 VUs | 50 / 50 | 187.71 | 205.28 | 259.21 | 262.00 |
+| Replica kill, queue joins | 30 / 30 | 2.07 | 4.00 | 6.10 | 715.58 |
+| Replica kill, confirmation retries | 451 / 451 | 10.02 | 6.00 | 9.00 | 1006.50 |
 
-- All four workloads recorded zero timed request failures and zero dropped iterations.
-- The 200-client burst was split evenly across the two replicas; the last of 200 unique active holds was recorded after 20.91 seconds.
-- 25 concurrent confirmation requests against five holds produced exactly five distinct durable bookings, with no active holds remaining for that event.
-- Inventory counters matched durable rows after each workload; a restored database also passed the inventory checks.
+Throughput spans the first request start to the last response in each row. Latency excludes setup and teardown and includes retries during the replica-kill workload. The two sustained plateaus ran for two minutes each. The 200- and 1,000-client bursts lasted 0.333 and 1.552 seconds.
 
-**Test environment:** AMD Ryzen 7 7735HS (16 logical CPUs), 12 GiB RAM, with the load generator and services sharing one Linux workstation. The burst rate is measured over approximately 0.312 seconds; it is not sustained throughput. The trial exercised the API through a gateway with temporary static content, not the final React bundle. The runner exited after the four workloads and evidence captures completed; a subsequent short baseline completed successfully.
+All timed operations succeeded with zero dropped iterations. The 50 concurrent confirmation requests returned five distinct durable bookings, and receipt recovery matched those bookings. After `api-2` was killed, the surviving replica served 28 joins and 450 confirmation requests, recovered one admission claim and published four leased outbox records. The inventory checks showed zero oversell and zero lost confirmed bookings.
 
-[Full benchmark report](docs/benchmarks/initial-run.md) · [Methodology and reproduction](docs/benchmarks/README.md)
+Run all five workloads with Docker Compose, Python 3 and curl installed.
+
+```bash
+./load-tests/run.sh
+```
+
+The runner builds the gateway, uses an isolated Compose project, and writes raw results to `docs/benchmarks/raw/`. It uses host ports 18080, 19090 and 13000 by default. When selecting individual workloads, run `chaos` last.
+
+Evidence timestamps are shown as elapsed time from the start of each run.
+
+[Measured evidence](docs/benchmarks/evidence/five-workload-run/) · [Confirmation inventory](docs/benchmarks/evidence/five-workload-run/confirm.inventory.txt) · [Replica-kill results](docs/benchmarks/evidence/five-workload-run/chaos.measured.json)
+
+The [initial benchmark](docs/benchmarks/evidence/initial-run/) covers four workloads, including a 200-client burst and a database restore check.
 
 ## Quick start
 
@@ -167,7 +176,7 @@ Before deploying to a public host, replace demo credentials, disable demo seedin
 
 ## API
 
-The REST API uses PostgreSQL-backed session cookies, role-based access control and CSRF protection. Start with `GET /api/auth/csrf`, then register or sign in and refresh the CSRF token. Include the returned CSRF header in write requests.
+The REST API uses Redis-backed sessions, role-based access control and CSRF protection. Start with `GET /api/auth/csrf`, then register or sign in and refresh the CSRF token. Include the returned CSRF header in write requests.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -207,7 +216,7 @@ backend/       Spring Boot application, migrations, Lua scripts and tests
 frontend/      React application and Vite configuration
 infra/         Dockerfiles, Nginx, database and monitoring configuration
 load-tests/    k6 workloads, inventory checks and benchmark runner
-docs/          Architecture decisions, benchmark evidence and runbooks
+docs/          Architecture decisions, operations, screenshots and benchmark evidence
 .github/       Continuous integration workflow
 compose.yaml   Multi-service local deployment
 ```
@@ -222,28 +231,13 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
-To reproduce performance workloads (requires Python 3 and Docker):
-
-```bash
-./load-tests/run.sh
-./load-tests/run.sh burst confirm
-```
-
-The benchmark harness creates an isolated Compose project using ports 18080, 19090 and 13000 by default. GitHub Actions runs backend verification, the frontend build and a Compose smoke test. The backend tests cover concurrency, expiry after lock waits, Redis recovery, outbox replay and cross-replica session behavior.
-
-## Scope and limitations
-
-- The reference deployment has two API replicas but a single PostgreSQL and Redis instance on one host; it is not a multi-host high-availability cluster.
-- Queue position is approximate and ordering is based on Redis-observed joins. Waiting entries lost during Redis data loss may need to rejoin at the tail.
-- Redis notification delivery is not guaranteed exactly once. Clients resynchronize against authoritative snapshots.
-- Idempotency and outbox history are currently retained; a production deployment needs a retention policy.
-- The application models free general-admission reservations, not payments or assigned seating.
+GitHub Actions runs backend verification, the frontend build and a Compose smoke test. The backend tests cover concurrency, expiry after lock waits, Redis recovery, outbox replay and cross-replica session behavior.
 
 ## Documentation
 
 - [Architecture decisions and recovery](docs/adr/001-reservation-authority.md)
-- [Benchmark methodology](docs/benchmarks/README.md)
-- [Measured performance results](docs/benchmarks/initial-run.md)
+- [Benchmark results and reproduction](#performance)
+- [Benchmark evidence](docs/benchmarks/evidence/)
 - [Deployment, backup and recovery runbook](docs/runbooks/compose.md)
 
 ## License

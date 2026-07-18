@@ -1,0 +1,17 @@
+{
+  "timed_operations": {
+    "confirm": {
+      "successful": 50,
+      "attempted": 50,
+      "active_seconds": 0.266368,
+      "requests_per_second": 187.71,
+      "p50_ms": 205.28,
+      "p95_ms": 259.21,
+      "p99_ms": 262.0
+    }
+  },
+  "receipt_reconciliation": {
+    "durable_bookings": 5,
+    "lost_confirmed_bookings": 0
+  }
+}

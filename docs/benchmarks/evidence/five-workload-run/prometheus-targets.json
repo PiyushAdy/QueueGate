@@ -1,0 +1,57 @@
+{
+  "status": "success",
+  "data": {
+    "activeTargets": [
+      {
+        "discoveredLabels": {
+          "__address__": "api:8081",
+          "__metrics_path__": "/actuator/prometheus",
+          "__scheme__": "http",
+          "__scrape_interval__": "5s",
+          "__scrape_timeout__": "5s",
+          "job": "queuegate"
+        },
+        "labels": {
+          "instance": "api:8081",
+          "job": "queuegate"
+        },
+        "scrapePool": "queuegate",
+        "scrapeUrl": "http://api:8081/actuator/prometheus",
+        "globalUrl": "http://api:8081/actuator/prometheus",
+        "lastError": "",
+        "lastScrapeDuration": 0.015138951,
+        "health": "up",
+        "scrapeInterval": "5s",
+        "scrapeTimeout": "5s",
+        "lastScrapeOffsetSeconds": "28.554598067"
+      },
+      {
+        "discoveredLabels": {
+          "__address__": "api-2:8081",
+          "__metrics_path__": "/actuator/prometheus",
+          "__scheme__": "http",
+          "__scrape_interval__": "5s",
+          "__scrape_timeout__": "5s",
+          "job": "queuegate"
+        },
+        "labels": {
+          "instance": "api-2:8081",
+          "job": "queuegate"
+        },
+        "scrapePool": "queuegate",
+        "scrapeUrl": "http://api-2:8081/actuator/prometheus",
+        "globalUrl": "http://api-2:8081/actuator/prometheus",
+        "lastError": "",
+        "lastScrapeDuration": 0.015556816,
+        "health": "up",
+        "scrapeInterval": "5s",
+        "scrapeTimeout": "5s",
+        "lastScrapeOffsetSeconds": "24.18784145"
+      }
+    ],
+    "droppedTargets": [],
+    "droppedTargetCounts": {
+      "queuegate": 0
+    }
+  }
+}
