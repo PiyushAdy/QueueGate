@@ -5,11 +5,42 @@
 ![Lua](https://img.shields.io/badge/Lua-2C2D72?logo=lua&logoColor=white)
 [![CI](https://github.com/PiyushAdy/QueueGate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PiyushAdy/QueueGate/actions/workflows/ci.yml)
 
-QueueGate is a waiting room for free events with limited tickets. Join the queue, get a timed hold when a ticket opens up, then confirm it before it expires.
+QueueGate is a virtual waiting room for general admission events. It handles the rush when ticket registration opens and more people show up than there are spots available.
+
+Organizers set the capacity, opening time and how long each person has to claim a ticket. Once registration opens, participants join the queue and can see their approximate position. When it's their turn, QueueGate holds a ticket for them while they confirm. If they cancel or let the timer run out, the ticket goes back to the queue.
+
+For example, if an event has 100 spots, 90 confirmed bookings and 10 active holds, everyone else waits. If one of those holds expires, the next person in line gets a chance to book. The organizer can follow those counts in the dashboard as registration unfolds.
+
+## Screenshots
+
+![QueueGate event discovery](docs/screenshots/discovery.png)
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/event-details.png" width="100%" alt="Event details">
+      <br><b>Event details and availability</b>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/reservation.png" width="100%" alt="Timed reservation">
+      <br><b>Timed ticket hold</b>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/confirmation.png" width="100%" alt="Confirmed booking">
+      <br><b>Booking confirmation</b>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/organizer.png" width="100%" alt="Organizer dashboard">
+      <br><b>Organizer dashboard</b>
+    </td>
+  </tr>
+</table>
 
 ## Quick start
 
-Run with Docker Compose.
+You'll need Docker with the Compose plugin. The containers build the React frontend and Spring Boot API and start the database, queue and monitoring services.
 
 ```bash
 git clone https://github.com/PiyushAdy/QueueGate.git
@@ -18,9 +49,11 @@ cp .env.example .env
 docker compose --profile monitoring up -d --build --wait
 ```
 
-Open [QueueGate](http://localhost:8080) and register to join a demo event. For the [organizer console](http://localhost:8080/organizer), sign in with `organizer@queuegate.test` and `QueueGateDemo2026!` (local demo only).
+Open [QueueGate](http://localhost:8080), register an account and join an open demo event. Once you get a hold, confirm it to see your booking receipt.
 
-[API docs](http://localhost:8080/swagger-ui/index.html) · [Screenshots](docs/screenshots/) · [Compose guide](docs/runbooks/compose.md)
+To watch the same event from the organizer's side, open the [organizer console](http://localhost:8080/organizer) in a private window. The local demo login is `organizer@queuegate.test` with password `QueueGateDemo2026!`.
+
+[API docs](http://localhost:8080/swagger-ui/index.html) · [Screenshots](#screenshots) · [Compose guide](docs/runbooks/compose.md)
 
 ## Architecture
 
@@ -38,7 +71,11 @@ flowchart TD
     G[Grafana] --> M
 ```
 
-Redis stores the queue and shared sessions. Both replicas use Lua scripts to claim queue entries. PostgreSQL tracks holds and bookings, locks the event before the hold, and enforces one booking per person per event. Retrying a confirmation returns the same receipt.
+Nginx serves the React app and routes API requests to either Spring Boot replica. Both share sessions in Redis, so a participant can join through one replica and confirm through the other.
+
+**Queue admission.** Redis keeps a separate queue for each event. Workers use a Lua script to claim a batch of entries from the front of the queue. Each claim has a short lease. If a worker stops midway, another can pick up the unfinished work once the lease expires.
+
+**Ticket holds and bookings.** Before issuing a hold, the worker locks the event row in PostgreSQL and checks how many tickets are still available. Confirmation, cancellation and expiry all lock the event before the hold. That order matters when someone clicks confirm just as the timer runs out. The API checks the deadline against the database clock after acquiring both locks. If confirmation already succeeded, a retry returns the original receipt.
 
 ## Benchmarks
 
