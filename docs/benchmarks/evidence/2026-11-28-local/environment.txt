@@ -1,0 +1,16 @@
+Sat Nov 28 17:48:27 UTC 2026
+Commit unavailable in this workspace
+Source digest: 39c6bf1804f5355aeedb0d26fd6e11b2e81f16460f4a7a824f1d2540c59cc06e  -
+Linux 7.3.3-200.fc44.x86_64 x86_64
+Architecture:                            x86_64
+CPU(s):                                  16
+Model name:                              AMD Ryzen 7 7735HS with Radeon Graphics
+NUMA node0 CPU(s):                       0-15
+               total        used        free      shared  buff/cache   available
+Mem:            12Gi       8.2Gi       1.2Gi       450Mi       4.1Gi       4.5Gi
+Swap:          9.6Gi       449Mi       9.1Gi
+Docker server 29.9.2
+Docker Compose version 5.7.0
+Prebuilt gateway image: queuegate-web:benchmark-api-only
+Baseline duration: 30s
+Sustained step duration: 2m

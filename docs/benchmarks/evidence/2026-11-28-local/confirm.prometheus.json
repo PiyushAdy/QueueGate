@@ -1,0 +1,467 @@
+{
+  "replica_up": [
+    {
+      "metric": {
+        "__name__": "up",
+        "instance": "api-2:8081",
+        "job": "queuegate"
+      },
+      "values": [
+        [
+          1795888515,
+          "1"
+        ],
+        [
+          1795888520,
+          "1"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "up",
+        "instance": "api:8081",
+        "job": "queuegate"
+      },
+      "values": [
+        [
+          1795888515,
+          "1"
+        ],
+        [
+          1795888520,
+          "1"
+        ]
+      ]
+    }
+  ],
+  "api_requests_per_second": [
+    {
+      "metric": {
+        "instance": "api-2:8081"
+      },
+      "values": [
+        [
+          1795888515,
+          "13.318934485241181"
+        ],
+        [
+          1795888520,
+          "10.92"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "instance": "api:8081"
+      },
+      "values": [
+        [
+          1795888515,
+          "12.600000000000003"
+        ],
+        [
+          1795888520,
+          "10.163763333333335"
+        ]
+      ]
+    }
+  ],
+  "workload_requests_by_replica": [
+    {
+      "metric": {
+        "instance": "api-2:8081",
+        "uri": "/api/events/{eventId}/me"
+      },
+      "values": [
+        [
+          1795888515,
+          "399.5680345572354"
+        ],
+        [
+          1795888520,
+          "312"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "instance": "api-2:8081",
+        "uri": "/api/events/{eventId}/queue"
+      },
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "3.5999999999999996"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "instance": "api:8081",
+        "uri": "/api/events/{eventId}/me"
+      },
+      "values": [
+        [
+          1795888515,
+          "378.00000000000006"
+        ],
+        [
+          1795888520,
+          "289.20000000000005"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "instance": "api:8081",
+        "uri": "/api/events/{eventId}/queue"
+      },
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "2.4000000000000004"
+        ]
+      ]
+    }
+  ],
+  "api_errors_per_second": [],
+  "postgres_pool_pending": [
+    {
+      "metric": {
+        "__name__": "hikaricp_connections_pending",
+        "application": "queuegate",
+        "instance": "api-2:8081",
+        "job": "queuegate",
+        "pool": "HikariPool-1"
+      },
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "0"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "__name__": "hikaricp_connections_pending",
+        "application": "queuegate",
+        "instance": "api:8081",
+        "job": "queuegate",
+        "pool": "HikariPool-1"
+      },
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "0"
+        ]
+      ]
+    }
+  ],
+  "postgres_pool_acquire_seconds": [
+    {
+      "metric": {
+        "application": "queuegate",
+        "instance": "api-2:8081",
+        "job": "queuegate",
+        "pool": "HikariPool-1"
+      },
+      "values": [
+        [
+          1795888515,
+          "0.000023820936333699366"
+        ],
+        [
+          1795888520,
+          "0.000026860396607958342"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "application": "queuegate",
+        "instance": "api:8081",
+        "job": "queuegate",
+        "pool": "HikariPool-1"
+      },
+      "values": [
+        [
+          1795888515,
+          "0.000017682339861751183"
+        ],
+        [
+          1795888520,
+          "0.000032898021632937956"
+        ]
+      ]
+    }
+  ],
+  "postgres_connection_usage_seconds": [
+    {
+      "metric": {
+        "application": "queuegate",
+        "instance": "api-2:8081",
+        "job": "queuegate",
+        "pool": "HikariPool-1"
+      },
+      "values": [
+        [
+          1795888515,
+          "0.0003748627881448966"
+        ],
+        [
+          1795888520,
+          "0.0014233529028049579"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "application": "queuegate",
+        "instance": "api:8081",
+        "job": "queuegate",
+        "pool": "HikariPool-1"
+      },
+      "values": [
+        [
+          1795888515,
+          "0.0003675115207373271"
+        ],
+        [
+          1795888520,
+          "0.0010272156315422189"
+        ]
+      ]
+    }
+  ],
+  "redis_command_seconds": [
+    {
+      "metric": {
+        "db_operation": "CLIENT"
+      },
+      "values": [
+        [
+          1795888515,
+          "NaN"
+        ],
+        [
+          1795888520,
+          "NaN"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "db_operation": "EVAL"
+      },
+      "values": [
+        [
+          1795888515,
+          "NaN"
+        ],
+        [
+          1795888520,
+          "NaN"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "db_operation": "EVALSHA"
+      },
+      "values": [
+        [
+          1795888515,
+          "0.0002817040308737224"
+        ],
+        [
+          1795888520,
+          "0.0002776414806157355"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "db_operation": "HELLO"
+      },
+      "values": [
+        [
+          1795888515,
+          "NaN"
+        ],
+        [
+          1795888520,
+          "NaN"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "db_operation": "PUBLISH"
+      },
+      "values": [
+        [
+          1795888515,
+          "NaN"
+        ],
+        [
+          1795888520,
+          "0.00017540250000000013"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "db_operation": "SCAN"
+      },
+      "values": [
+        [
+          1795888515,
+          "0.0003175852379664812"
+        ],
+        [
+          1795888520,
+          "0.0003002437000000004"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "db_operation": "SUBSCRIBE"
+      },
+      "values": [
+        [
+          1795888515,
+          "NaN"
+        ],
+        [
+          1795888520,
+          "NaN"
+        ]
+      ]
+    },
+    {
+      "metric": {
+        "db_operation": "ZCARD"
+      },
+      "values": [
+        [
+          1795888515,
+          "NaN"
+        ],
+        [
+          1795888520,
+          "NaN"
+        ]
+      ]
+    }
+  ],
+  "waiting_entries": [
+    {
+      "metric": {},
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "0"
+        ]
+      ]
+    }
+  ],
+  "claimed_entries": [
+    {
+      "metric": {},
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "0"
+        ]
+      ]
+    }
+  ],
+  "admission_outcomes": [
+    {
+      "metric": {
+        "result": "admitted"
+      },
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "0.2"
+        ]
+      ]
+    }
+  ],
+  "hold_expiry_delay_seconds": [
+    {
+      "metric": {},
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "0"
+        ]
+      ]
+    }
+  ],
+  "outbox_pending": [
+    {
+      "metric": {},
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "0"
+        ]
+      ]
+    }
+  ],
+  "outbox_oldest_seconds": [
+    {
+      "metric": {},
+      "values": [
+        [
+          1795888515,
+          "0"
+        ],
+        [
+          1795888520,
+          "0"
+        ]
+      ]
+    }
+  ]
+}
