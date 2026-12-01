@@ -1,5 +1,41 @@
+# Java build artifacts
+target/
+build/
+*.class
+
+# Frontend
 node_modules/
 dist/
-.env
+*.tsbuildinfo
+
+# IDE
+.idea/
 .vscode/
+*.iml
+*.swp
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# Runtime artifacts
+*.log
 logs/
+*.pid
+*.dump
+*.sql.gz
+
+# Local output
+/output/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local benchmark results
+/docs/benchmarks/raw/

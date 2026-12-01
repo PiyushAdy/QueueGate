@@ -1,0 +1,2 @@
+FROM postgres:16.14-alpine
+COPY infra/init-database.sql /docker-entrypoint-initdb.d/01-queuegate.sql

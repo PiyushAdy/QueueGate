@@ -1,0 +1,3 @@
+FROM prom/prometheus:v3.5.1
+COPY infra/monitoring/prometheus.yml /etc/prometheus/prometheus.yml
+COPY infra/monitoring/alerts.yml /etc/prometheus/alerts.yml

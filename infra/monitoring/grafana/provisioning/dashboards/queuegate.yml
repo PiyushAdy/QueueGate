@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: QueueGate
+    type: file
+    options:
+      path: /etc/grafana/queuegate-dashboards
