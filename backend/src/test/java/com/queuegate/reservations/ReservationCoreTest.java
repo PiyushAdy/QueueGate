@@ -176,7 +176,7 @@ class ReservationCoreTest {
         UUID participant = user("PARTICIPANT");
         reservations.admit(event, participant, UUID.randomUUID());
         UUID hold = reservations.current(event, participant).holdId();
-        jdbc.sql("UPDATE holds SET expires_at = clock_timestamp() + interval '1 second' WHERE id = :id")
+        jdbc.sql("UPDATE holds SET expires_at = clock_timestamp() + interval '5 seconds' WHERE id = :id")
             .param("id", hold).update();
         var started = new CountDownLatch(1);
 
@@ -194,10 +194,23 @@ class ReservationCoreTest {
                 });
                 await(started);
                 long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
-                while (!jdbc.sql("""
-                    SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                        WHERE wait_event_type = 'Lock' AND query LIKE '%FROM events WHERE id = %FOR UPDATE%')
-                    """).query(Boolean.class).single()) {
+                while (true) {
+                    // Refresh activity data within the open transaction.
+                    jdbc.sql("SELECT pg_stat_clear_snapshot()")
+                        .query().listOfRows();
+
+                    boolean waiting = jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM pg_stat_activity
+                            WHERE wait_event_type = 'Lock'
+                              AND query LIKE '%FROM events WHERE id = %FOR UPDATE%'
+                              AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+                        )
+                        """).query(Boolean.class).single();
+
+                    if (waiting) {
+                        break;
+                    }
                     if (System.nanoTime() > timeout) {
                         throw new AssertionError("Confirmation did not wait on inventory lock");
                     }
